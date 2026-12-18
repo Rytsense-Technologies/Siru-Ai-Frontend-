@@ -89,7 +89,7 @@ test('a different user signing in removes everything the previous user left', as
   await signIn(tabA, 'user-a');
   await chat(tabA, 'I need Dolo 650');
   await tabA.evaluate(() => locationSave({source: 'manual', address: 'Pallikaranai, Chennai', pincode: '600100', lat: 12.93, lng: 80.21}));
-  expect(mine(await keys(tabA), 'user-a').length).toBeGreaterThan(0);
+  expect(mine(await keys(tabA, 'sessionStorage'), 'user-a').length).toBeGreaterThan(0);  // kept per tab
 
   // The same tab, user-a's session over (expired - no sign-out wipe), user-b signs in.
   await tabA.evaluate(async () => { authSave(null); await applySignedInUser(); });
@@ -141,7 +141,7 @@ test('signing out still removes everything, the user\'s own included', async ({ 
   const tab = await open(context);
   await signIn(tab, 'user-a');
   await chat(tab, 'I need Dolo 650');
-  expect(mine(await keys(tab), 'user-a').length).toBeGreaterThan(0);
+  expect(mine(await keys(tab, 'sessionStorage'), 'user-a').length).toBeGreaterThan(0);  // kept per tab
   await tab.evaluate(() => signOut());
   expect(await keys(tab)).toEqual([]);
   expect(await keys(tab, 'sessionStorage')).toEqual([]);
