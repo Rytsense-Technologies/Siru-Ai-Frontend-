@@ -6,6 +6,17 @@ const loginEl = Object.fromEntries([
   'demoMerchants', 'demoMerchantsNote', 'demoMerchantSelect', 'demoMerchantBtn', 'demoMerchantError',
 ].map(id => [id, document.getElementById(id)]));
 let authExpiryTimer = null;
+// setTimeout fires at once for a delay over 2^31-1 ms (~24.8 days): a longer
+// wait is taken in steps, and only the last one signs out.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+function authScheduleExpiry() {
+  clearTimeout(authExpiryTimer);
+  if (!authSession) return;
+  const left = authSession.expires_at * 1000 - Date.now();
+  authExpiryTimer = left > MAX_TIMEOUT_MS
+    ? setTimeout(authScheduleExpiry, MAX_TIMEOUT_MS)
+    : setTimeout(authExpired, Math.max(0, left));
+}
 
 // A merchant (role from the server, users.js currentRole) gets the merchant
 // page (merchant.js) and none of the pharmacy page: no cart, orders, nearby
@@ -42,8 +53,7 @@ function showLoginError(message) {
 
 // Everything on the page belongs to one user: clear it before showing another.
 async function applySignedInUser() {
-  clearTimeout(authExpiryTimer);
-  if (authSession) authExpiryTimer = setTimeout(authExpired, Math.max(0, authSession.expires_at * 1000 - Date.now()));
+  authScheduleExpiry();
   loginEl.userMenu.open = false;
   el.askInput.value = '';
   el.notifList.replaceChildren();
