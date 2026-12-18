@@ -135,9 +135,7 @@ class PageStructureTest(unittest.TestCase):
             # "#merchantStorePicker", built at run time per store list) is not the page's to declare.
             created = set(re.findall(r"\.id\s*=\s*['\"]([A-Za-z][\w-]*)['\"]", text))
             missing |= {f"{script}: {i}" for i in wanted - ids - created}
-        # Known and older than this test: app.js's unused "demo panel" code
-        # (loadProducts - never called) still looks up #productList.
-        self.assertEqual(missing - {"app.js: productList"}, set())
+        self.assertEqual(missing, set())
 
     def test_the_merchant_assistant_has_a_microphone_on_the_same_voice_path(self):
         page = _page()

@@ -35,8 +35,6 @@ const el = {
   checkNowBtn: document.getElementById("checkNowBtn"),
   askForm: document.getElementById("askForm"),
   askInput: document.getElementById("askInput"),
-  askResult: document.getElementById("askResult"),
-  productList: document.getElementById("productList"),
   apiBaseLabel: document.getElementById("apiBaseLabel"),
   toastContainer: document.getElementById("toastContainer"),
   micBtn: document.getElementById("micBtn"),
@@ -134,34 +132,6 @@ el.askForm.addEventListener("submit", async (e) => {
   }
   await shoppingSubmit(userInput);
 });
-
-function renderAskResult(data) {
-  const answer = data.final_output || "(no answer returned)";
-  let html = `<div class="answer">${escapeHtml(answer)}</div>`;
-
-  if (data.suggestion) {
-    html += `<div class="suggestion">${escapeHtml(data.suggestion)}</div>`;
-  }
-
-  if (data.intent && typeof data.intent === "object") {
-    const tags = ["domain", "intent", "action", "entity"]
-      .filter((k) => data.intent[k])
-      .map((k) => `<span class="tag">${k}: ${escapeHtml(String(data.intent[k]))}</span>`)
-      .join("");
-    if (tags) html += `<div class="intent-tags">${tags}</div>`;
-  }
-
-  if (data.product_id != null) {
-    const entity = (data.intent && data.intent.entity) || "this item";
-    html += `<button class="buy-btn" data-product-id="${escapeHtml(data.product_id)}" data-product-name="${escapeHtml(entity)}">Buy (demo)</button>`;
-  }
-
-  el.askResult.className = "ask-result";
-  el.askResult.innerHTML = html;
-
-  const buyBtn = el.askResult.querySelector(".buy-btn");
-  if (buyBtn) buyBtn.addEventListener("click", () => purchaseProduct(buyBtn));
-}
 
 // ---------- Voice (LiveKit + Sarvam, real-time voice-to-voice) -------------
 //
@@ -648,38 +618,6 @@ function setVoiceStatus(text) {
   if (typeof shoppingStatus === 'function') shoppingStatus();
 }
 
-// ---------- Demo purchase (not a real order - see backend docstring) -------
-
-async function purchaseProduct(btn) {
-  const productId = btn.getAttribute("data-product-id");
-  const userId = getUserId();
-  btn.disabled = true;
-  btn.textContent = "Processing...";
-
-  try {
-    const data = await apiFetch(`/v1/catalog/products/${encodeURIComponent(productId)}/demo-purchase?user_id=${encodeURIComponent(userId)}`, {
-      method: "POST",
-    });
-    btn.textContent = "Purchased";
-
-    const related = data.related_products || [];
-    let body = `<strong>Purchased ${escapeHtml(data.product_name)}!</strong>`;
-    if (related.length) {
-      const names = related.map((p) => `${escapeHtml(p.name)} ($${Number(p.price).toFixed(2)})`).join(", ");
-      body += `<br>You might also like: ${names}`;
-    }
-    showToast({ icon: "check", type: "success", body });
-
-    // The purchase stops the abandoned-search reminder for this item
-    // server-side - refresh so the list reflects that right away.
-    refreshNotifications();
-  } catch (err) {
-    btn.disabled = false;
-    btn.textContent = "Buy (demo)";
-    showToast({ icon: "alert", type: "info", body: `Purchase failed. ${escapeHtml(pharmacyError(err))}` });
-  }
-}
-
 // ---------- Notifications ----------
 
 el.notifBell.addEventListener("click", () => {
@@ -812,75 +750,6 @@ function updatePollStatusLabel() {
   const m = Math.floor(secondsUntilNextPoll / 60);
   const s = secondsUntilNextPoll % 60;
   el.pollStatus.textContent = `next auto-check in ${m}:${String(s).padStart(2, "0")}`;
-}
-
-// ---------- Demo panel: catalog + simulate restock ----------
-
-async function loadProducts() {
-  try {
-    const products = await apiFetch(`/v1/catalog/products?domain=${DOMAIN}`);
-    renderProducts(products);
-  } catch (err) {
-    el.productList.innerHTML = `<p class="muted">Couldn't load the catalog. ${escapeHtml(pharmacyError(err))}</p>`;
-  }
-}
-
-function renderProducts(products) {
-  if (!products.length) {
-    el.productList.innerHTML = `<p class="muted">No products found.</p>`;
-    return;
-  }
-
-  el.productList.innerHTML = products
-    .map((p) => {
-      const stockClass = p.in_stock ? "in" : "out";
-      const stockLabel = p.in_stock ? "In stock" : "Out of stock";
-      const priceLabel = p.price != null ? `$${Number(p.price).toFixed(2)}` : "";
-      const actionHtml = p.in_stock
-        ? ""
-        : `<button data-product-id="${escapeHtml(p.id)}" data-product-name="${escapeHtml(p.name)}" class="restock-btn">Simulate restock</button>`;
-      return `
-        <div class="product-item" data-row-for="${escapeHtml(p.id)}">
-          <div class="product-info">
-            <div class="product-name">${escapeHtml(p.name)}</div>
-            <div class="product-meta">${escapeHtml(p.category || "")} ${priceLabel}</div>
-          </div>
-          <span class="stock-pill ${stockClass}">${stockLabel}</span>
-          ${actionHtml}
-        </div>`;
-    })
-    .join("");
-
-  el.productList.querySelectorAll(".restock-btn").forEach((btn) => {
-    btn.addEventListener("click", () => simulateRestock(btn));
-  });
-}
-
-async function simulateRestock(btn) {
-  const productId = btn.getAttribute("data-product-id");
-  const productName = btn.getAttribute("data-product-name");
-  btn.disabled = true;
-  btn.textContent = "Restocking...";
-
-  try {
-    const data = await apiFetch(`/v1/catalog/products/${encodeURIComponent(productId)}/restock`, { method: "POST" });
-    const row = el.productList.querySelector(`[data-row-for="${CSS.escape(productId)}"]`);
-    if (row) {
-      const notifiedCount = (data.notified_user_ids || []).length;
-      row.innerHTML = `
-        <div class="product-info">
-          <div class="product-name">${escapeHtml(productName)}</div>
-          <div class="restock-note">Restocked - ${notifiedCount} watcher${notifiedCount === 1 ? "" : "s"} notified</div>
-        </div>
-        <span class="stock-pill in">In stock</span>`;
-    }
-    // If the current user was one of the watchers, this shows up immediately.
-    refreshNotifications();
-  } catch (err) {
-    btn.disabled = false;
-    btn.textContent = "Simulate restock";
-    alert(`Restock failed. ${pharmacyError(err)}`);
-  }
 }
 
 // ---------- Toasts ----------
