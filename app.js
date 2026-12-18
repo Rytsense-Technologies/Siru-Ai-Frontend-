@@ -349,8 +349,11 @@ async function startVoiceSession() {
     connectingRoom = room;
     // The chat comes from the worker's turn messages: the text a turn answered,
     // the reply actually spoken, and that turn's cards - together, by turn id.
+    // Only the voice worker (a LiveKit agent) speaks for Siru: a message from any
+    // other participant in the room is ignored. (No participant = sent by the server.)
     room.on(LivekitClient.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
       if (room !== voiceRoom || getUserId() !== userId || topic !== TURN_TOPIC) return;
+      if (participant && !participant.isAgent) return;
       try {
         surface.onEvent(JSON.parse(new TextDecoder().decode(payload)));
       } catch (err) {

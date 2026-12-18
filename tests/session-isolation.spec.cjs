@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
       constructor() {
         this.handlers = {};
         this.disconnected = false;
-        this.remoteParticipants = new Map([['siru-agent', {identity: 'siru-agent'}]]);
+        this.remoteParticipants = new Map([['siru-agent', {identity: 'siru-agent', isAgent: true}]]);
         this.localParticipant = {setMicrophoneEnabled: async () => {}, audioTrackPublications: new Map()};
         rooms.push(this);
       }
@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
       async startAudio() {}
     };
     window.worker = (room, message) => room.emit(LivekitClient.RoomEvent.DataReceived,
-      new TextEncoder().encode(JSON.stringify(message)), {identity: 'siru-agent'}, 0, 'siru.turn');
+      new TextEncoder().encode(JSON.stringify(message)), {identity: 'siru-agent', isAgent: true}, 0, 'siru.turn');
     navigator.mediaDevices.getUserMedia = async () => ({getTracks: () => []});
     buyerVoiceSurface.ready = async () => {};  // the pharmacy pre-connect: not what is tested here
     window.signInAs = async id => {
